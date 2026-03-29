@@ -51,22 +51,42 @@
 
       <main>
         <section id="dashboard" class="tab-panel active">
+          <div class="focus-strip card">
+            <div class="focus-copy">
+              <p class="eyebrow">Aujourd’hui</p>
+              <h2>Suivi digestif du jour</h2>
+              <p>
+                Une vue courte pour saisir vite, surveiller les signaux et revenir au journal
+                quand nécessaire.
+              </p>
+            </div>
+            <div class="focus-badges">
+              <span class="health-chip">Simple</span>
+              <span class="health-chip">Mobile</span>
+              <span class="health-chip">Hors ligne</span>
+            </div>
+          </div>
+
           <div class="stats-grid">
             <article class="stat-card card">
               <span class="label">Total d’entrées</span>
               <strong id="totalEntries">0</strong>
+              <p class="stat-note">Historique complet</p>
             </article>
             <article class="stat-card card">
               <span class="label">Total de crises</span>
               <strong id="totalCrises">0</strong>
+              <p class="stat-note">Episodes enregistrés</p>
             </article>
             <article class="stat-card card">
               <span class="label">Intensité moyenne</span>
               <strong id="averageIntensity">0</strong>
+              <p class="stat-note">Sur les symptômes déclarés</p>
             </article>
             <article class="stat-card card">
               <span class="label">Semaine en cours</span>
               <strong id="weeklySummary">--</strong>
+              <p class="stat-note">Synthèse courte</p>
             </article>
           </div>
 
@@ -131,10 +151,11 @@
                   <span>Type d’entrée</span>
                   <select id="entryType" name="entryType" required></select>
                 </label>
-                <label>
-                  <span>Catégorie alimentaire</span>
-                  <select id="foodCategory" name="foodCategory" required></select>
-                </label>
+                <div class="selector-group">
+                  <span>Catégories alimentaires</span>
+                  <div id="foodCategorySelector" class="pill-selector"></div>
+                  <p class="selector-hint">Plusieurs choix possibles si le repas contient plusieurs familles.</p>
+                </div>
                 <label class="span-2">
                   <span>Description</span>
                   <input
@@ -154,10 +175,11 @@
                   <span>Qualité du sommeil</span>
                   <select id="sleepQuality" name="sleepQuality" required></select>
                 </label>
-                <label>
+                <div class="selector-group">
                   <span>Type de symptôme</span>
-                  <select id="symptomType" name="symptomType" required></select>
-                </label>
+                  <div id="symptomTypeSelector" class="pill-selector"></div>
+                  <p class="selector-hint">Plusieurs symptômes peuvent être notés en même temps.</p>
+                </div>
                 <label>
                   <span>Intensité (0-10)</span>
                   <input id="symptomIntensity" name="symptomIntensity" type="range" min="0" max="10" value="0" />
@@ -330,6 +352,29 @@
           </article>
         </section>
       </main>
+
+      <nav class="bottom-nav" aria-label="Navigation mobile">
+        <button class="bottom-nav-button active" data-tab="dashboard">
+          <span class="bottom-nav-icon">Accueil</span>
+          <span class="bottom-nav-label">Accueil</span>
+        </button>
+        <button class="bottom-nav-button" data-tab="entry">
+          <span class="bottom-nav-icon">Saisie</span>
+          <span class="bottom-nav-label">Saisie</span>
+        </button>
+        <button class="bottom-nav-button" data-tab="journal">
+          <span class="bottom-nav-icon">Journal</span>
+          <span class="bottom-nav-label">Journal</span>
+        </button>
+        <button class="bottom-nav-button" data-tab="analysis">
+          <span class="bottom-nav-icon">Analyse</span>
+          <span class="bottom-nav-label">Analyse</span>
+        </button>
+        <button class="bottom-nav-button" data-tab="data">
+          <span class="bottom-nav-icon">Donnees</span>
+          <span class="bottom-nav-label">Donnees</span>
+        </button>
+      </nav>
     </div>
 
     <template id="entryCardTemplate">

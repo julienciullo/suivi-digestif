@@ -13,6 +13,9 @@ const OPTIONS = {
     "cafe",
     "lactose",
     "gluten",
+    "sans gluten",
+    "pate sans gluten",
+    "riz",
     "oignon/ail",
     "alcool",
     "aliment gras",
@@ -168,6 +171,11 @@ const state = {
   editingId: null,
   linkedFileHandle: null,
   deferredInstallPrompt: null,
+  formSelections: {
+    foodCategories: ["aucun"],
+    symptomTypes: ["aucun"],
+  },
+  lastScrollY: 0,
 };
 
 const elements = {
@@ -176,6 +184,7 @@ const elements = {
   resetFormBtn: document.querySelector("#resetFormBtn"),
   formTitle: document.querySelector("#formTitle"),
   tabButtons: document.querySelectorAll(".tab-button"),
+  bottomNavButtons: document.querySelectorAll(".bottom-nav-button"),
   tabPanels: document.querySelectorAll(".tab-panel"),
   journalList: document.querySelector("#journalList"),
   journalCount: document.querySelector("#journalCount"),
@@ -209,9 +218,9 @@ const elements = {
   time: document.querySelector("#time"),
   entryId: document.querySelector("#entryId"),
   entryType: document.querySelector("#entryType"),
-  foodCategory: document.querySelector("#foodCategory"),
+  foodCategorySelector: document.querySelector("#foodCategorySelector"),
   sleepQuality: document.querySelector("#sleepQuality"),
-  symptomType: document.querySelector("#symptomType"),
+  symptomTypeSelector: document.querySelector("#symptomTypeSelector"),
   description: document.querySelector("#description"),
   stressLevel: document.querySelector("#stressLevel"),
   stressValue: document.querySelector("#stressValue"),
@@ -243,13 +252,11 @@ async function init() {
 
 function populateSelects() {
   fillSelect(elements.entryType, OPTIONS.entryTypes);
-  fillSelect(elements.foodCategory, OPTIONS.foodCategories);
   fillSelect(elements.sleepQuality, OPTIONS.sleepQualities);
-  fillSelect(elements.symptomType, OPTIONS.symptomTypes);
-
   fillSelect(elements.filterType, ["all", ...OPTIONS.entryTypes], true);
   fillSelect(elements.filterCategory, ["all", ...OPTIONS.foodCategories], true);
   fillSelect(elements.filterIntensity, ["0", "3", "5", "7", "9"], true);
+  renderFormSelectors();
 }
 
 function fillSelect(select, values, includeLabels = false) {
@@ -287,13 +294,20 @@ function bindEvents() {
   bindIfPresent(elements.linkSaveFileBtn, "click", linkSaveFile);
   bindIfPresent(elements.replaceFromJsonBtn, "click", triggerReplaceImport);
   bindIfPresent(elements.installAppBtn, "click", installApp);
+  bindIfPresent(elements.foodCategorySelector, "click", handleFoodCategorySelection);
+  bindIfPresent(elements.symptomTypeSelector, "click", handleSymptomTypeSelection);
 
   window.addEventListener("online", updateConnectionStatus);
   window.addEventListener("offline", updateConnectionStatus);
   window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
   window.addEventListener("appinstalled", handleAppInstalled);
+  window.addEventListener("scroll", handleTabBarScroll, { passive: true });
 
   elements.tabButtons.forEach((button) => {
+    button.addEventListener("click", () => activateTab(button.dataset.tab));
+  });
+
+  elements.bottomNavButtons.forEach((button) => {
     button.addEventListener("click", () => activateTab(button.dataset.tab));
   });
 
@@ -340,6 +354,9 @@ function setDefaultFormValues() {
   elements.time.value = now.toTimeString().slice(0, 5);
   elements.stressValue.textContent = elements.stressLevel.value;
   elements.intensityValue.textContent = elements.symptomIntensity.value;
+  state.formSelections.foodCategories = ["aucun"];
+  state.formSelections.symptomTypes = ["aucun"];
+  renderFormSelectors();
 }
 
 function handleSubmit(event) {
@@ -377,10 +394,10 @@ function getFormData() {
     time: elements.time.value,
     entryType: elements.entryType.value,
     description: elements.description.value.trim(),
-    foodCategory: elements.foodCategory.value,
+    foodCategories: [...state.formSelections.foodCategories],
     stressLevel: Number(elements.stressLevel.value),
     sleepQuality: elements.sleepQuality.value,
-    symptomType: elements.symptomType.value,
+    symptomTypes: [...state.formSelections.symptomTypes],
     symptomIntensity: Number(elements.symptomIntensity.value),
     duration: elements.duration.value.trim(),
     notes: elements.notes.value.trim(),
@@ -435,15 +452,16 @@ function editEntry(entryId) {
   elements.time.value = entry.time;
   elements.entryType.value = entry.entryType;
   elements.description.value = entry.description;
-  elements.foodCategory.value = entry.foodCategory;
+  state.formSelections.foodCategories = normalizeSelectionArray(entry.foodCategories, OPTIONS.foodCategories);
   elements.stressLevel.value = String(entry.stressLevel);
   elements.stressValue.textContent = String(entry.stressLevel);
   elements.sleepQuality.value = entry.sleepQuality;
-  elements.symptomType.value = entry.symptomType;
+  state.formSelections.symptomTypes = normalizeSelectionArray(entry.symptomTypes, OPTIONS.symptomTypes);
   elements.symptomIntensity.value = String(entry.symptomIntensity);
   elements.intensityValue.textContent = String(entry.symptomIntensity);
   elements.duration.value = entry.duration;
   elements.notes.value = entry.notes;
+  renderFormSelectors();
   elements.formTitle.textContent = "Modifier l'entree";
   elements.cancelEditBtn.classList.remove("hidden");
   activateTab("entry");
@@ -508,7 +526,11 @@ function resetFormState() {
 }
 
 function activateTab(tabId) {
+  document.body.classList.remove("tabs-collapsed");
   elements.tabButtons.forEach((button) => {
+    button.classList.toggle("active", button.dataset.tab === tabId);
+  });
+  elements.bottomNavButtons.forEach((button) => {
     button.classList.toggle("active", button.dataset.tab === tabId);
   });
   elements.tabPanels.forEach((panel) => {
@@ -623,6 +645,83 @@ function renderDailyDigestiveScore() {
         : "Journee sensible: surveiller repas, stress et recuperation.";
 }
 
+function renderFormSelectors() {
+  renderPillSelector(
+    elements.foodCategorySelector,
+    OPTIONS.foodCategories,
+    state.formSelections.foodCategories,
+    "food-category"
+  );
+  renderPillSelector(
+    elements.symptomTypeSelector,
+    OPTIONS.symptomTypes,
+    state.formSelections.symptomTypes,
+    "symptom-type"
+  );
+}
+
+function renderPillSelector(container, options, selectedValues, groupName) {
+  if (!container) {
+    return;
+  }
+
+  container.innerHTML = options
+    .map((option) => {
+      const isActive = selectedValues.includes(option);
+      const activeClass = isActive ? `active ${option === "aucun" ? "neutral-active" : ""}` : "";
+      return `
+        <button
+          type="button"
+          class="pill-option ${activeClass}"
+          data-group="${groupName}"
+          data-value="${option}"
+          aria-pressed="${isActive}"
+        >
+          ${capitalize(option)}
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function handleFoodCategorySelection(event) {
+  const button = event.target.closest(".pill-option");
+  if (!button) {
+    return;
+  }
+  state.formSelections.foodCategories = toggleSelection(
+    state.formSelections.foodCategories,
+    button.dataset.value
+  );
+  renderFormSelectors();
+}
+
+function handleSymptomTypeSelection(event) {
+  const button = event.target.closest(".pill-option");
+  if (!button) {
+    return;
+  }
+  state.formSelections.symptomTypes = toggleSelection(
+    state.formSelections.symptomTypes,
+    button.dataset.value
+  );
+  renderFormSelectors();
+}
+
+function toggleSelection(selectedValues, clickedValue) {
+  if (clickedValue === "aucun") {
+    return ["aucun"];
+  }
+
+  const nextValues = selectedValues.filter((value) => value !== "aucun");
+  if (nextValues.includes(clickedValue)) {
+    const filtered = nextValues.filter((value) => value !== clickedValue);
+    return filtered.length ? filtered : ["aucun"];
+  }
+
+  return [...nextValues, clickedValue];
+}
+
 function renderJournal() {
   const entries = getFilteredEntries();
   elements.journalCount.textContent = `${entries.length} resultat${entries.length > 1 ? "s" : ""}`;
@@ -653,8 +752,8 @@ function createEntryCard(entry) {
   pill.classList.add(severity.className);
 
   const tags = [
-    `Categorie: ${capitalize(entry.foodCategory)}`,
-    `Symptome: ${capitalize(entry.symptomType)}`,
+    `Categories: ${formatListLabel(entry.foodCategories)}`,
+    `Symptomes: ${formatListLabel(entry.symptomTypes)}`,
     `Stress: ${entry.stressLevel}/10`,
     `Sommeil: ${capitalize(entry.sleepQuality)}`,
   ];
@@ -746,21 +845,26 @@ function renderCorrelationHighlights(rows) {
 
 function getAnalysisRows() {
   const consumptionEntries = state.entries.filter((entry) =>
-    ["repas", "collation"].includes(entry.entryType) && entry.foodCategory !== "aucun"
+    ["repas", "collation"].includes(entry.entryType) &&
+    entry.foodCategories.some((category) => category !== "aucun")
   );
 
   const categoryMap = new Map();
 
   consumptionEntries.forEach((entry) => {
-    if (!categoryMap.has(entry.foodCategory)) {
-      categoryMap.set(entry.foodCategory, {
-        category: entry.foodCategory,
-        consumptions: 0,
-        symptomEvents: 0,
-        totalIntensity: 0,
+    entry.foodCategories
+      .filter((category) => category !== "aucun")
+      .forEach((category) => {
+        if (!categoryMap.has(category)) {
+          categoryMap.set(category, {
+            category,
+            consumptions: 0,
+            symptomEvents: 0,
+            totalIntensity: 0,
+          });
+        }
+        categoryMap.get(category).consumptions += 1;
       });
-    }
-    categoryMap.get(entry.foodCategory).consumptions += 1;
   });
 
   const symptomaticEntries = state.entries.filter(
@@ -773,7 +877,11 @@ function getAnalysisRows() {
       return hours >= 0 && hours <= ASSOCIATION_WINDOW_HOURS;
     });
 
-    const uniqueCategories = [...new Set(relatedConsumptions.map((entry) => entry.foodCategory))];
+    const uniqueCategories = [
+      ...new Set(
+        relatedConsumptions.flatMap((entry) => entry.foodCategories.filter((category) => category !== "aucun"))
+      ),
+    ];
     uniqueCategories.forEach((category) => {
       const categoryData = categoryMap.get(category);
       if (!categoryData) {
@@ -801,9 +909,10 @@ function getFilteredEntries() {
   const entries = [...state.entries].filter((entry) => {
     const matchesType = state.filters.type === "all" || entry.entryType === state.filters.type;
     const matchesCategory =
-      state.filters.category === "all" || entry.foodCategory === state.filters.category;
+      state.filters.category === "all" || entry.foodCategories.includes(state.filters.category);
     const matchesIntensity = entry.symptomIntensity >= Number(state.filters.intensity);
-    const haystack = `${entry.description} ${entry.notes} ${entry.symptomType} ${entry.foodCategory}`.toLowerCase();
+    const haystack =
+      `${entry.description} ${entry.notes} ${entry.symptomTypes.join(" ")} ${entry.foodCategories.join(" ")}`.toLowerCase();
     const matchesSearch = !state.filters.search || haystack.includes(state.filters.search);
     return matchesType && matchesCategory && matchesIntensity && matchesSearch;
   });
@@ -856,7 +965,7 @@ function getCategoryFrequencySeries() {
     .map((category) => ({
       label: capitalize(category),
       value: state.entries.filter(
-        (entry) => ["repas", "collation"].includes(entry.entryType) && entry.foodCategory === category
+        (entry) => ["repas", "collation"].includes(entry.entryType) && entry.foodCategories.includes(category)
       ).length,
     }))
     .filter((row) => row.value > 0);
@@ -1042,10 +1151,10 @@ function exportCsv() {
     "time",
     "entryType",
     "description",
-    "foodCategory",
+    "foodCategories",
     "stressLevel",
     "sleepQuality",
-    "symptomType",
+    "symptomTypes",
     "symptomIntensity",
     "duration",
     "notes",
@@ -1053,7 +1162,10 @@ function exportCsv() {
   ];
   const rows = state.entries.map((entry) =>
     headers
-      .map((header) => `"${String(entry[header] ?? "").replaceAll('"', '""')}"`)
+      .map((header) => {
+        const value = Array.isArray(entry[header]) ? entry[header].join(" | ") : entry[header] ?? "";
+        return `"${String(value).replaceAll('"', '""')}"`;
+      })
       .join(",")
   );
   const csv = [headers.join(","), ...rows].join("\n");
@@ -1115,16 +1227,33 @@ function normalizeEntry(entry) {
     time: entry.time || "08:00",
     entryType: OPTIONS.entryTypes.includes(entry.entryType) ? entry.entryType : "repas",
     description: String(entry.description || ""),
-    foodCategory: OPTIONS.foodCategories.includes(entry.foodCategory) ? entry.foodCategory : "aucun",
+    foodCategories: normalizeSelectionArray(
+      entry.foodCategories || entry.foodCategory,
+      OPTIONS.foodCategories
+    ),
     stressLevel: clamp(Number(entry.stressLevel ?? 0), 0, 10),
     sleepQuality: OPTIONS.sleepQualities.includes(entry.sleepQuality) ? entry.sleepQuality : "moyen",
-    symptomType: OPTIONS.symptomTypes.includes(entry.symptomType) ? entry.symptomType : "aucun",
+    symptomTypes: normalizeSelectionArray(
+      entry.symptomTypes || entry.symptomType,
+      OPTIONS.symptomTypes
+    ),
     symptomIntensity: clamp(Number(entry.symptomIntensity ?? 0), 0, 10),
     duration: String(entry.duration || ""),
     notes: String(entry.notes || ""),
     createdAt,
     updatedAt: entry.updatedAt || createdAt,
   };
+}
+
+function normalizeSelectionArray(value, allowedValues) {
+  const rawValues = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value.split("|").map((item) => item.trim())
+      : [];
+
+  const cleanedValues = rawValues.filter((item) => allowedValues.includes(item) && item !== "aucun");
+  return cleanedValues.length ? cleanedValues : ["aucun"];
 }
 
 function mergeEntries(baseEntries, incomingEntries) {
@@ -1316,6 +1445,24 @@ function bindIfPresent(element, eventName, handler) {
     return;
   }
   element.addEventListener(eventName, handler);
+}
+
+function handleTabBarScroll() {
+  if (window.innerWidth > 720) {
+    document.body.classList.remove("tabs-collapsed");
+    return;
+  }
+
+  const currentScrollY = window.scrollY;
+  const scrollingDown = currentScrollY > state.lastScrollY;
+  const pastThreshold = currentScrollY > 140;
+
+  document.body.classList.toggle("tabs-collapsed", scrollingDown && pastThreshold);
+  state.lastScrollY = currentScrollY;
+}
+
+function formatListLabel(values) {
+  return values.map((value) => capitalize(value)).join(", ");
 }
 
 async function persistFileHandle(handle) {
