@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Application locale de suivi alimentaire et digestif pour repérer les déclencheurs de crises."
+    />
+    <meta name="theme-color" content="#2f7d6b" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Suivi digestif" />
+    <title>Suivi digestif</title>
+    <link rel="manifest" href="manifest.webmanifest?v=3" />
+    <link rel="icon" href="icons/icon-192.svg?v=3" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/icon-192.svg?v=3" />
+    <link rel="stylesheet" href="style.css?v=3" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="hero">
+        <div>
+          <p class="eyebrow">Suivi personnel</p>
+          <h1>Journal alimentation & symptômes digestifs</h1>
+          <p class="hero-text">
+            Enregistrez repas, collations, symptômes et crises pour repérer les
+            corrélations les plus probables.
+          </p>
+        </div>
+        <div class="hero-score card">
+          <div class="hero-score-top">
+            <span id="connectionStatus" class="badge neutral">Hors ligne prêt</span>
+            <button id="installAppBtn" class="ghost-button hidden" type="button">
+              Installer l’app
+            </button>
+          </div>
+          <span class="label">Score digestif du jour</span>
+          <strong id="dailyDigestiveScore">--</strong>
+          <p id="dailyDigestiveHint">Ajoutez une entrée pour lancer le suivi.</p>
+        </div>
+      </header>
+
+      <nav class="tab-bar" aria-label="Navigation principale">
+        <button class="tab-button active" data-tab="dashboard">Tableau de bord</button>
+        <button class="tab-button" data-tab="entry">Saisie rapide</button>
+        <button class="tab-button" data-tab="journal">Journal</button>
+        <button class="tab-button" data-tab="analysis">Analyse</button>
+        <button class="tab-button" data-tab="data">Sauvegarde</button>
+      </nav>
+
+      <main>
+        <section id="dashboard" class="tab-panel active">
+          <div class="stats-grid">
+            <article class="stat-card card">
+              <span class="label">Total d’entrées</span>
+              <strong id="totalEntries">0</strong>
+            </article>
+            <article class="stat-card card">
+              <span class="label">Total de crises</span>
+              <strong id="totalCrises">0</strong>
+            </article>
+            <article class="stat-card card">
+              <span class="label">Intensité moyenne</span>
+              <strong id="averageIntensity">0</strong>
+            </article>
+            <article class="stat-card card">
+              <span class="label">Semaine en cours</span>
+              <strong id="weeklySummary">--</strong>
+            </article>
+          </div>
+
+          <div class="dashboard-grid">
+            <article class="card">
+              <div class="section-header">
+                <h2>Aliments les plus associés</h2>
+                <span class="badge">Top corrélations</span>
+              </div>
+              <div id="topTriggers" class="stack-list empty-state-inline"></div>
+            </article>
+
+            <article class="card">
+              <div class="section-header">
+                <h2>Derniers enregistrements</h2>
+                <span class="badge neutral">Chronologie récente</span>
+              </div>
+              <div id="recentEntries" class="entry-stack empty-state-inline"></div>
+            </article>
+          </div>
+
+          <div class="chart-grid">
+            <article class="card chart-card">
+              <div class="section-header">
+                <h2>Intensité des symptômes</h2>
+                <span class="badge neutral">Évolution</span>
+              </div>
+              <canvas id="symptomTrendChart" height="220"></canvas>
+            </article>
+            <article class="card chart-card">
+              <div class="section-header">
+                <h2>Crises par jour</h2>
+                <span class="badge neutral">7 derniers jours</span>
+              </div>
+              <canvas id="crisisByDayChart" height="220"></canvas>
+            </article>
+          </div>
+        </section>
+
+        <section id="entry" class="tab-panel">
+          <article class="card">
+            <div class="section-header">
+              <h2 id="formTitle">Nouvelle entrée</h2>
+              <button id="cancelEditBtn" class="ghost-button hidden" type="button">
+                Annuler la modification
+              </button>
+            </div>
+
+            <form id="entryForm" class="entry-form">
+              <input type="hidden" id="entryId" />
+
+              <div class="form-grid">
+                <label>
+                  <span>Date</span>
+                  <input id="date" name="date" type="date" required />
+                </label>
+                <label>
+                  <span>Heure</span>
+                  <input id="time" name="time" type="time" required />
+                </label>
+                <label>
+                  <span>Type d’entrée</span>
+                  <select id="entryType" name="entryType" required></select>
+                </label>
+                <label>
+                  <span>Catégorie alimentaire</span>
+                  <select id="foodCategory" name="foodCategory" required></select>
+                </label>
+                <label class="span-2">
+                  <span>Description</span>
+                  <input
+                    id="description"
+                    name="description"
+                    type="text"
+                    placeholder="Ex. Déjeuner : pâtes, parmesan, café"
+                    required
+                  />
+                </label>
+                <label>
+                  <span>Niveau de stress (0-10)</span>
+                  <input id="stressLevel" name="stressLevel" type="range" min="0" max="10" value="3" />
+                  <strong id="stressValue" class="range-value">3</strong>
+                </label>
+                <label>
+                  <span>Qualité du sommeil</span>
+                  <select id="sleepQuality" name="sleepQuality" required></select>
+                </label>
+                <label>
+                  <span>Type de symptôme</span>
+                  <select id="symptomType" name="symptomType" required></select>
+                </label>
+                <label>
+                  <span>Intensité (0-10)</span>
+                  <input id="symptomIntensity" name="symptomIntensity" type="range" min="0" max="10" value="0" />
+                  <strong id="intensityValue" class="range-value">0</strong>
+                </label>
+                <label>
+                  <span>Durée de la crise</span>
+                  <input id="duration" name="duration" type="text" placeholder="Ex. 1h30" />
+                </label>
+                <label class="span-2">
+                  <span>Notes libres</span>
+                  <textarea
+                    id="notes"
+                    name="notes"
+                    rows="4"
+                    placeholder="Contexte, ressenti, traitement, hydratation..."
+                  ></textarea>
+                </label>
+              </div>
+
+              <div class="form-actions">
+                <button type="submit" class="primary-button">Enregistrer l’entrée</button>
+                <button type="reset" id="resetFormBtn" class="secondary-button">Effacer</button>
+              </div>
+            </form>
+          </article>
+        </section>
+
+        <section id="journal" class="tab-panel">
+          <article class="card">
+            <div class="section-header">
+              <h2>Journal chronologique</h2>
+              <span id="journalCount" class="badge neutral">0 résultat</span>
+            </div>
+
+            <div class="filter-grid">
+              <label>
+                <span>Trier</span>
+                <select id="sortOrder">
+                  <option value="desc">Du plus récent au plus ancien</option>
+                  <option value="asc">Du plus ancien au plus récent</option>
+                </select>
+              </label>
+              <label>
+                <span>Type</span>
+                <select id="filterType"></select>
+              </label>
+              <label>
+                <span>Catégorie</span>
+                <select id="filterCategory"></select>
+              </label>
+              <label>
+                <span>Intensité minimum</span>
+                <select id="filterIntensity"></select>
+              </label>
+              <label class="span-2">
+                <span>Recherche</span>
+                <input id="searchText" type="search" placeholder="Repas, note, symptôme..." />
+              </label>
+            </div>
+
+            <div id="journalList" class="journal-list"></div>
+          </article>
+        </section>
+
+        <section id="analysis" class="tab-panel">
+          <div class="analysis-grid">
+            <article class="card">
+              <div class="section-header">
+                <h2>Analyse des déclencheurs</h2>
+                <span class="badge">Automatique</span>
+              </div>
+              <div id="correlationHighlights" class="insight-list"></div>
+              <div class="table-wrapper">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Catégorie</th>
+                      <th>Consommations</th>
+                      <th>Événements associés</th>
+                      <th>Intensité moyenne</th>
+                      <th>Score suspicion</th>
+                    </tr>
+                  </thead>
+                  <tbody id="analysisTableBody"></tbody>
+                </table>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="section-header">
+                <h2>Aliments suspects</h2>
+                <span class="badge danger">Priorités</span>
+              </div>
+              <div id="suspectRanking" class="ranking-list"></div>
+            </article>
+          </div>
+
+          <div class="chart-grid">
+            <article class="card chart-card">
+              <div class="section-header">
+                <h2>Fréquence des catégories</h2>
+                <span class="badge neutral">Répartition</span>
+              </div>
+              <canvas id="categoryFrequencyChart" height="240"></canvas>
+            </article>
+            <article class="card chart-card">
+              <div class="section-header">
+                <h2>Classement de suspicion</h2>
+                <span class="badge neutral">Comparatif</span>
+              </div>
+              <canvas id="suspectScoreChart" height="240"></canvas>
+            </article>
+          </div>
+        </section>
+
+        <section id="data" class="tab-panel">
+          <article class="card">
+            <div class="section-header">
+              <h2>Sauvegarde et export</h2>
+              <span class="badge neutral">Hors ligne</span>
+            </div>
+            <div class="sync-panel">
+              <div>
+                <strong>Fichier de sauvegarde lié</strong>
+                <p id="linkedFileStatus">
+                  Aucun fichier lié. Les données restent stockées localement dans ce navigateur.
+                </p>
+              </div>
+              <button id="linkSaveFileBtn" class="secondary-button" type="button">
+                Choisir un fichier JSON
+              </button>
+            </div>
+            <div class="action-grid">
+              <button id="exportJsonBtn" class="primary-button" type="button">
+                Sauvegarder / Exporter JSON
+              </button>
+              <button id="exportCsvBtn" class="secondary-button" type="button">
+                Exporter CSV
+              </button>
+              <label class="file-button">
+                <input id="importJsonInput" type="file" accept="application/json" hidden />
+                <span>Fusionner JSON</span>
+              </label>
+              <button id="replaceFromJsonBtn" class="secondary-button" type="button">
+                Remplacer depuis JSON
+              </button>
+              <button id="resetDataBtn" class="danger-button" type="button">
+                Réinitialiser les données
+              </button>
+            </div>
+            <div class="info-panel">
+              <p>
+                Les données sont enregistrées automatiquement dans le navigateur via
+                <code>localStorage</code>. L’application fonctionne localement sans
+                connexion Internet.
+              </p>
+              <p>
+                Si vous liez un fichier JSON, l’application tentera aussi d’écrire dedans à
+                chaque modification. Pour un usage tablette + smartphone, utilisez de préférence
+                un fichier placé dans un dossier synchronisé par iCloud Drive, Google Drive ou
+                Dropbox. Le mode de fusion permet ensuite de réconcilier les entrées sans écraser
+                les plus récentes.
+              </p>
+              <p>
+                L’application est prête à être installée en PWA, avec cache hors ligne,
+                manifeste web et synchronisation manuelle plus robuste via fusion JSON.
+              </p>
+            </div>
+          </article>
+        </section>
+      </main>
+    </div>
+
+    <template id="entryCardTemplate">
+      <article class="entry-card">
+        <div class="entry-card-top">
+          <div>
+            <h3 class="entry-title"></h3>
+            <p class="entry-meta"></p>
+          </div>
+          <span class="severity-pill"></span>
+        </div>
+        <p class="entry-description"></p>
+        <div class="entry-tags"></div>
+        <p class="entry-notes"></p>
+        <div class="entry-actions">
+          <button class="ghost-button action-edit" type="button">Modifier</button>
+          <button class="ghost-button action-duplicate" type="button">Dupliquer</button>
+          <button class="ghost-button action-delete" type="button">Supprimer</button>
+        </div>
+      </article>
+    </template>
+
+    <script src="app.js?v=3"></script>
+  </body>
+</html>
